@@ -1,10 +1,50 @@
 import { NextResponse, NextRequest } from "next/server";
+import { promises as fs } from "fs";
+import path from "path";
 import { connectToDatabase } from "@/lib/mongodb";
 import Portfolio from "@/lib/models/portfolio";
 import { defaultPortfolioContent, type PortfolioContent } from "@/lib/portfolio-content";
 import { checkAuthentication, unauthorizedResponse } from "@/lib/auth-middleware";
 
 let initialized = false;
+const portfolioFilePath = path.join(process.cwd(), "data", "portfolio.json");
+
+function normalizePortfolioData(value?: Partial<PortfolioContent> | null): PortfolioContent {
+  return {
+    ...defaultPortfolioContent,
+    ...value,
+    hero: {
+      ...defaultPortfolioContent.hero,
+      ...(value?.hero ?? {}),
+      stats:
+        Array.isArray(value?.hero?.stats) && value!.hero!.stats.length > 0
+          ? value!.hero!.stats
+          : defaultPortfolioContent.hero.stats,
+    },
+  } as PortfolioContent;
+}
+
+async function readPortfolioFile(): Promise<PortfolioContent> {
+  try {
+    const fileContent = await fs.readFile(portfolioFilePath, "utf-8");
+    if (!fileContent.trim()) {
+      return defaultPortfolioContent;
+    }
+
+    return normalizePortfolioData(JSON.parse(fileContent) as Partial<PortfolioContent>);
+  } catch {
+    await fs.mkdir(path.dirname(portfolioFilePath), { recursive: true });
+    await fs.writeFile(portfolioFilePath, JSON.stringify(defaultPortfolioContent, null, 2) + "\n", "utf-8");
+    return defaultPortfolioContent;
+  }
+}
+
+async function writePortfolioFile(portfolio: PortfolioContent): Promise<PortfolioContent> {
+  await fs.mkdir(path.dirname(portfolioFilePath), { recursive: true });
+  const serialized = JSON.stringify(portfolio, null, 2) + "\n";
+  await fs.writeFile(portfolioFilePath, serialized, "utf-8");
+  return portfolio;
+}
 
 // Startup diagnostics
 function logStartupInfo() {
@@ -43,7 +83,8 @@ export async function GET() {
 
     const db = await connectToDatabase();
     if (!db) {
-      return NextResponse.json(defaultPortfolioContent);
+      const savedPortfolio = await readPortfolioFile();
+      return NextResponse.json(savedPortfolio);
     }
 
     await seedPortfolioIfNeeded();
@@ -51,7 +92,8 @@ export async function GET() {
     const portfolio = await Portfolio.findOne({});
 
     if (!portfolio) {
-      return NextResponse.json(defaultPortfolioContent);
+      const savedPortfolio = await readPortfolioFile();
+      return NextResponse.json(savedPortfolio);
     }
 
     // Convert to plain object and remove MongoDB internal fields if needed
@@ -59,7 +101,7 @@ export async function GET() {
     return NextResponse.json(portfolioData as PortfolioContent);
   } catch (error) {
     console.error("Portfolio fetch error:", error);
-    return NextResponse.json(defaultPortfolioContent);
+    return NextResponse.json(await readPortfolioFile());
   }
 }
 
@@ -77,12 +119,17 @@ export async function POST(request: NextRequest) {
     console.log("[PORTFOLIO] Authenticated admin:", admin);
 
     const db = await connectToDatabase();
-    if (!db) {
-      console.warn("[PORTFOLIO] Database not configured; refusing to save portfolio.");
-      return NextResponse.json({ error: "Database not configured" }, { status: 503 });
-    }
+    const body = normalizePortfolioData((await request.json()) as Partial<PortfolioContent>);
 
-    const body = (await request.json()) as PortfolioContent;
+    if (!db) {
+      console.warn("[PORTFOLIO] Database not configured; saving portfolio to local JSON fallback.");
+      const savedPortfolio = await writePortfolioFile(body);
+      return NextResponse.json({
+        success: true,
+        message: "Portfolio updated successfully using local fallback storage",
+        data: savedPortfolio,
+      });
+    }
 
     console.log("[PORTFOLIO] Updating portfolio document...");
 

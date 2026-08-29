@@ -18,7 +18,7 @@ if (!globalThis.mongooseCache) {
 
 export async function connectToDatabase() {
   if (!MONGODB_URI) {
-    console.warn("[DB] MONGODB_URI is not set. Skipping MongoDB connection and using default portfolio content.");
+    console.warn("[DB] MONGODB_URI is not set. Using local JSON fallback storage for portfolio data.");
     return null;
   }
 
