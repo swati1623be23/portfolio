@@ -140,7 +140,7 @@ export const defaultPortfolioContent: PortfolioContent = {
       stack: ["React.js", "Tailwind CSS", "Node.js", "Express.js", "MongoDB"],
       image: "/project-1.svg",
       github: "https://github.com/SubashShah05",
-      live: "#",
+      live: "#https://snap-note-yk7l.vercel.app/",
     },
     {
       id: "2",
