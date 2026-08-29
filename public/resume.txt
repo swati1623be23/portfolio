@@ -1,0 +1,7 @@
+Subash Shah
+Portfolio Resume
+
+Software Engineer
+
+Skills: Next.js, React, TypeScript, Node.js, MongoDB, AI, Product Engineering
+Website: https://github.com/SubashShah05
